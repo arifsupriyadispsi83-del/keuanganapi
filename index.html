@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laporan Keuangan – PT API</title>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--ink:#1f2933;--muted:#6b7280;--line:#e5e7eb;--pri:#0f5c8c;--pri2:#e8f1f8;--ok:#13795b;--bad:#b42318;--warn:#b54708}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
+header{background:var(--pri);color:#fff;padding:12px 20px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+header h1{font-size:18px;margin:0}
+header .sub{font-size:12px;opacity:.85}
+header .row label{color:#fff}
+nav{display:flex;flex-wrap:wrap;gap:2px;background:#fff;border-bottom:1px solid var(--line);padding:0 12px}
+nav button{border:0;background:none;padding:12px 12px;font-size:14px;cursor:pointer;color:var(--muted);border-bottom:3px solid transparent}
+nav button.active{color:var(--pri);border-bottom-color:var(--pri);font-weight:600}
+main{max-width:1320px;margin:0 auto;padding:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+.card h2{font-size:16px;margin:0 0 12px}
+.grid{display:grid;gap:12px}
+.kpis{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+.kpi .lbl{color:var(--muted);font-size:12px}
+.kpi .val{font-size:19px;font-weight:700;margin-top:4px}
+.pos{color:var(--ok)}.neg{color:var(--bad)}.warn{color:var(--warn)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+input,select{font:inherit;padding:8px 10px;border:1px solid #cfd4dc;border-radius:6px;background:#fff;color:var(--ink);min-width:0}
+input[type=number]{text-align:right}
+.btn{font:inherit;padding:8px 14px;border-radius:6px;border:1px solid var(--pri);background:var(--pri);color:#fff;cursor:pointer}
+.btn.sec{background:#fff;color:var(--pri)}
+.btn.danger{background:#fff;color:var(--bad);border-color:var(--bad)}
+.btn.sm{padding:4px 8px;font-size:12px}
+.btn.light{background:transparent;border-color:#fff;color:#fff}
+.btn:disabled{opacity:.5;cursor:wait}
+.tbl-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{background:#f9fafb;font-weight:600}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+tr.grp td{background:var(--pri2);font-weight:700}
+tr.sub td{font-weight:600;border-top:1px solid #cbd5e1}
+tr.tot td{font-weight:700;background:#f1f5f9;border-top:2px solid #94a3b8}
+tr.big td{font-weight:800;background:#e2e8f0;font-size:14px}
+tr.it td:first-child{font-style:italic;color:#475569}
+tr.chk td{font-size:12px;color:var(--muted)}
+td.ind{padding-left:24px}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600}
+.tag.in{background:#dcfce7;color:var(--ok)}.tag.out{background:#fee2e2;color:var(--bad)}.tag.wr{background:#fef3c7;color:var(--warn)}.tag.nt{background:#e5e7eb;color:#374151}
+.muted{color:var(--muted)}.small{font-size:12px}
+.note{background:#fffbeb;border:1px solid #fde68a;color:#78350f;padding:10px 12px;border-radius:8px;font-size:12.5px}
+.hidden{display:none!important}
+.chart{width:100%;height:240px}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:middle}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transition:.25s;pointer-events:none;z-index:20}
+#toast.show{opacity:1}
+#modeBar{background:#fef3c7;color:#78350f;text-align:center;padding:6px;font-size:12.5px}
+#login{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:10}
+#login .card{width:360px}
+#login input{width:100%}
+#busy{position:fixed;top:0;left:0;height:3px;background:#f59e0b;width:100%;z-index:30;animation:b 1s linear infinite}
+@keyframes b{0%{opacity:.3}50%{opacity:1}100%{opacity:.3}}
+.print-head{display:none}
+@media print{
+  header,nav,.no-print,#toast,#modeBar{display:none!important}
+  body{background:#fff}main{padding:0;max-width:none}.card{border:0;padding:0}
+  .print-head{display:block;margin-bottom:10px}table{font-size:9.5px}
+}
+</style>
+</head>
+<body>
+<div id="busy" class="hidden"></div>
+<div id="modeBar" class="hidden no-print"></div>
+
+<div id="login" class="hidden">
+  <form class="card" id="loginForm">
+    <h2>Masuk – Laporan Keuangan PT API</h2>
+    <label>Email<input type="email" id="lEmail" required autocomplete="username"></label><br>
+    <label>Kata sandi<input type="password" id="lPass" required autocomplete="current-password"></label><br>
+    <button class="btn" style="width:100%" id="lBtn">Masuk</button>
+    <p class="small neg" id="lErr"></p>
+    <p class="small muted">Akun dibuat oleh admin. Lupa kata sandi? Hubungi admin.</p>
+  </form>
+</div>
+
+<div id="app" class="hidden">
+<header>
+  <div><h1 id="hdrCompany">PT API</h1><div class="sub">Laporan Keuangan · v2 · <span id="who"></span></div></div>
+  <div class="row no-print">
+    <label>Tahun laporan<select id="yearSel"></select></label>
+    <button class="btn light sm" id="reloadBtn" title="Ambil data terbaru dari server">⟳ Muat ulang</button>
+    <button class="btn light sm" id="logoutBtn">Keluar</button>
+  </div>
+</header>
+<nav class="no-print">
+  <button data-tab="dash" class="active">Ringkasan</button>
+  <button data-tab="trx">Transaksi Kas</button>
+  <button data-tab="rcv">Piutang</button>
+  <button data-tab="pl">Laba Rugi</button>
+  <button data-tab="cf">Arus Kas</button>
+  <button data-tab="bs">Neraca</button>
+  <button data-tab="cat">Kategori</button>
+  <button data-tab="set">Pengaturan & Data</button>
+</nav>
+<main>
+
+<section id="tab-dash">
+  <div class="grid kpis">
+    <div class="card kpi"><div class="lbl">Pendapatan (tahun ini)</div><div class="val" id="kIn">-</div></div>
+    <div class="card kpi"><div class="lbl">Beban (tahun ini)</div><div class="val" id="kOut">-</div></div>
+    <div class="card kpi"><div class="lbl">Laba / Rugi Bersih</div><div class="val" id="kPL">-</div><div class="small muted" id="kMargin"></div></div>
+    <div class="card kpi"><div class="lbl">Saldo Kas & Bank (akhir tahun/hari ini)</div><div class="val" id="kCash">-</div></div>
+    <div class="card kpi"><div class="lbl">Piutang Belum Dibayar</div><div class="val" id="kAR">-</div><div class="small" id="kAROver"></div></div>
+  </div>
+  <div class="card">
+    <h2>Pendapatan vs Beban per Bulan</h2>
+    <div class="legend"><span><i style="background:#0f5c8c"></i>Pendapatan</span><span><i style="background:#e07a5f"></i>Beban</span><span><i style="background:#13795b"></i>Laba bersih</span></div>
+    <svg id="chart" class="chart"></svg>
+  </div>
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">
+    <div class="card"><h2>5 Beban Terbesar</h2><div id="topExp"></div></div>
+    <div class="card"><h2>Piutang Paling Lama Telat</h2><div id="topAR"></div></div>
+  </div>
+</section>
+
+<section id="tab-trx" class="hidden">
+  <div class="card no-print">
+    <h2 id="formTitle">Catat Transaksi Kas/Bank</h2>
+    <form id="trxForm" class="row">
+      <input type="hidden" id="fId">
+      <label>Tanggal<input type="date" id="fDate" required></label>
+      <label>Jenis<select id="fType"><option value="in">Uang Masuk</option><option value="out">Uang Keluar</option></select></label>
+      <label style="flex:1;min-width:230px">Kategori<select id="fCat" required></select></label>
+      <label id="fRcvWrap" class="hidden" style="flex:1;min-width:260px">Untuk piutang<select id="fRcv"></select></label>
+      <label style="flex:2;min-width:220px">Keterangan<input id="fDesc" placeholder="mis. Honor fasilitator batch 1"></label>
+      <label>Jumlah (Rp)<input type="number" id="fAmt" min="1" step="1" required placeholder="0"></label>
+      <label>Akun<select id="fAcc"><option>Bank</option><option>Kas</option></select></label>
+      <label>No. Bukti<input id="fRef" placeholder="opsional" style="width:120px"></label>
+      <button class="btn" type="submit" id="fSubmit">Simpan</button>
+      <button class="btn sec hidden" type="button" id="fCancel">Batal</button>
+    </form>
+    <p class="small muted" style="margin-bottom:0">Kalau pelatihan sudah dibuatkan <b>invoice di menu Piutang</b>, saat uangnya masuk pilih kategori <b>Pelunasan Piutang</b>, bukan Pendapatan. Kalau dicatat sebagai Pendapatan, pendapatannya akan terhitung dua kali.</p>
+  </div>
+  <div class="card">
+    <div class="row no-print" style="justify-content:space-between;margin-bottom:10px">
+      <div class="row">
+        <label>Bulan<select id="tMonth"></select></label>
+        <label>Jenis<select id="tType"><option value="">Semua</option><option value="in">Masuk</option><option value="out">Keluar</option></select></label>
+        <label>Cari<input id="tSearch" placeholder="keterangan / kategori / bukti"></label>
+      </div>
+      <button class="btn sec" id="expTrx">Ekspor CSV (Excel)</button>
+    </div>
+    <div class="tbl-wrap"><table id="trxTable"></table></div>
+    <div class="small muted" id="trxSum" style="margin-top:8px"></div>
+  </div>
+</section>
+
+<section id="tab-rcv" class="hidden">
+  <div class="card no-print">
+    <h2 id="rFormTitle">Catat Invoice / Piutang</h2>
+    <form id="rcvForm" class="row">
+      <input type="hidden" id="rId">
+      <label>No. Invoice<input id="rNo" required style="width:150px"></label>
+      <label style="flex:1;min-width:200px">Klien<input id="rCust" required list="custList" placeholder="mis. BNI Divisi HC"></label>
+      <datalist id="custList"></datalist>
+      <label>Tgl Invoice<input type="date" id="rDate" required></label>
+      <label>Jatuh Tempo<input type="date" id="rDue" required></label>
+      <label style="min-width:220px">Jenis Pendapatan<select id="rCat" required></select></label>
+      <label style="flex:1;min-width:200px">Keterangan<input id="rDesc" placeholder="mis. In-house SK SP batch 3, 30 peserta"></label>
+      <label>Jumlah (Rp)<input type="number" id="rAmt" min="1" step="1" required></label>
+      <button class="btn" type="submit" id="rSubmit">Simpan</button>
+      <button class="btn sec hidden" type="button" id="rCancel">Batal</button>
+    </form>
+    <p class="small muted" style="margin-bottom:0">Invoice dihitung sebagai <b>pendapatan</b> di Laba Rugi pada tanggal invoice. Uangnya baru masuk <b>Arus Kas</b> saat pelunasan dicatat (tombol <b>Bayar</b>).</p>
+  </div>
+  <div class="grid kpis" id="aging"></div>
+  <div class="card">
+    <div class="row no-print" style="justify-content:space-between;margin-bottom:10px">
+      <div class="row">
+        <label>Status<select id="rFilter"><option value="open">Belum lunas</option><option value="over">Telat bayar</option><option value="">Semua</option><option value="paid">Lunas</option></select></label>
+        <label>Cari<input id="rSearch" placeholder="klien / no invoice"></label>
+      </div>
+      <button class="btn sec" id="expRcv">Ekspor CSV (Excel)</button>
+    </div>
+    <div class="tbl-wrap"><table id="rcvTable"></table></div>
+  </div>
+</section>
+
+<section id="tab-pl" class="hidden"><div class="card">
+  <div class="print-head"><h2 class="phCompany"></h2><div>Laporan Laba Rugi – Tahun <span class="phYear"></span></div></div>
+  <div class="row no-print" style="justify-content:space-between;margin-bottom:10px">
+    <h2 style="margin:0">Laporan Laba Rugi per Bulan</h2>
+    <div class="row"><button class="btn sec" data-exp="pl">Ekspor CSV (Excel)</button><button class="btn sec" onclick="window.print()">Cetak / PDF</button></div>
+  </div>
+  <div class="tbl-wrap"><table id="plTable"></table></div>
+</div></section>
+
+<section id="tab-cf" class="hidden"><div class="card">
+  <div class="print-head"><h2 class="phCompany"></h2><div>Laporan Arus Kas (metode langsung) – Tahun <span class="phYear"></span></div></div>
+  <div class="row no-print" style="justify-content:space-between;margin-bottom:10px">
+    <h2 style="margin:0">Laporan Arus Kas per Bulan <span class="small muted">(metode langsung)</span></h2>
+    <div class="row"><button class="btn sec" data-exp="cf">Ekspor CSV (Excel)</button><button class="btn sec" onclick="window.print()">Cetak / PDF</button></div>
+  </div>
+  <div class="tbl-wrap"><table id="cfTable"></table></div>
+  <p class="small muted">Penyusutan tidak masuk arus kas karena tidak ada uang keluar. Invoice baru masuk arus kas saat dilunasi.</p>
+</div></section>
+
+<section id="tab-bs" class="hidden"><div class="card">
+  <div class="print-head"><h2 class="phCompany"></h2><div>Neraca per Akhir Bulan – Tahun <span class="phYear"></span></div></div>
+  <div class="row no-print" style="justify-content:space-between;margin-bottom:10px">
+    <h2 style="margin:0">Neraca per Akhir Bulan</h2>
+    <div class="row"><button class="btn sec" data-exp="bs">Ekspor CSV (Excel)</button><button class="btn sec" onclick="window.print()">Cetak / PDF</button></div>
+  </div>
+  <div class="tbl-wrap"><table id="bsTable"></table></div>
+  <p class="small muted">Neraca disusun otomatis dari saldo awal (menu Pengaturan) + semua transaksi & invoice. Baris "Selisih" harus 0; kalau tidak 0, cek saldo awal.</p>
+</div></section>
+
+<section id="tab-cat" class="hidden">
+  <div class="card no-print">
+    <h2>Tambah / Ubah Kategori</h2>
+    <form id="catForm" class="row">
+      <input type="hidden" id="cId">
+      <label style="flex:2;min-width:240px">Nama kategori<input id="cName" required></label>
+      <label style="flex:2;min-width:280px">Kelompok laporan<select id="cGroup"></select></label>
+      <button class="btn" type="submit">Simpan</button>
+      <button class="btn sec hidden" type="button" id="cCancel">Batal</button>
+    </form>
+    <p class="small muted" style="margin-bottom:0">Kelompok menentukan posisi kategori di Laba Rugi, Arus Kas dan Neraca. Struktur default mengikuti "format laporan LPK 2027 proyeksi".</p>
+  </div>
+  <div class="card"><div class="tbl-wrap"><table id="catTable"></table></div></div>
+</section>
+
+<section id="tab-set" class="hidden">
+  <div class="card">
+    <h2>Profil & Saldo Awal</h2>
+    <form id="setForm">
+      <div class="row">
+        <label style="flex:2;min-width:240px">Nama perusahaan / unit<input id="sCompany"></label>
+        <label>Saldo awal per tanggal<input type="date" id="sOpenDate"></label>
+      </div><br>
+      <div class="row">
+        <label>Kas & Bank<input type="number" id="sCash" step="1"></label>
+        <label>Piutang Usaha<input type="number" id="sAR" step="1"></label>
+        <label>Aset Tetap (harga beli)<input type="number" id="sFA" step="1"></label>
+        <label>Akumulasi Penyusutan<input type="number" id="sAD" step="1"></label>
+        <label>Pinjaman/Utang<input type="number" id="sLoan" step="1"></label>
+        <label>Modal Disetor<input type="number" id="sCap" step="1"></label>
+        <button class="btn" type="submit">Simpan</button>
+      </div>
+    </form>
+    <p class="small muted">Isi saldo dari neraca terakhir sebelum mulai memakai aplikasi. Saldo laba awal dihitung otomatis: <b id="sRE">-</b>. Piutang awal sebaiknya diinput satu per satu di menu Piutang (dengan tanggal invoice lama) agar bisa dilacak pelunasannya, lalu isi 0 di sini.</p>
+  </div>
+  <div class="card">
+    <h2>Data</h2>
+    <div class="note" style="margin-bottom:12px" id="storeNote"></div>
+    <div class="row">
+      <button class="btn" id="bkDown">Unduh Backup (.json)</button>
+      <button class="btn sec" id="bkUpBtn">Pulihkan / Impor Backup</button><input type="file" id="bkUp" accept=".json" class="hidden">
+      <button class="btn sec" id="impCsvBtn">Impor Transaksi dari CSV</button><input type="file" id="impCsv" accept=".csv" class="hidden">
+      <button class="btn sec" id="demo">Isi Data Contoh</button>
+      <button class="btn danger" id="wipe">Hapus Semua Data</button>
+    </div>
+    <p class="small muted">Backup dari v1 bisa langsung dipulihkan di sini. Format CSV impor sama dengan hasil "Ekspor CSV" di menu Transaksi (kolom Tanggal, Kategori, Keterangan, Jumlah, Akun, No Bukti; pemisah titik koma).</p>
+  </div>
+</section>
+</main>
+</div>
+<div id="toast"></div>
+
+<script>
+/* ================= Konstanta ================= */
+const GROUPS = {
+  REV:    {label:'Pendapatan Usaha', type:'in', pl:1, cf:'op'},
+  COGS:   {label:'Beban Pokok Pendapatan (HPP)', type:'out', pl:1, cf:'op'},
+  PERS:   {label:'Beban Personalia', type:'out', pl:1, cf:'op'},
+  GA:     {label:'Beban Umum & Administrasi', type:'out', pl:1, cf:'op'},
+  DEP:    {label:'Penyusutan & Amortisasi (non-kas)', type:'out', pl:1, cf:null},
+  OTHIN:  {label:'Pendapatan Lain-lain (non operasional)', type:'in', pl:1, cf:'op'},
+  OTHOUT: {label:'Beban Lain-lain (non operasional)', type:'out', pl:1, cf:'op'},
+  ARCOL:  {label:'Pelunasan Piutang', type:'in', pl:0, cf:'op'},
+  INVOUT: {label:'Pembelian Aset Tetap', type:'out', pl:0, cf:'inv'},
+  INVIN:  {label:'Penjualan Aset Tetap (sebesar harga beli)', type:'in', pl:0, cf:'inv'},
+  CAPIN:  {label:'Setoran Modal', type:'in', pl:0, cf:'fin'},
+  LOANIN: {label:'Penerimaan Pinjaman', type:'in', pl:0, cf:'fin'},
+  LOANOUT:{label:'Pembayaran Pokok Pinjaman', type:'out', pl:0, cf:'fin'},
+  DIV:    {label:'Pembagian Dividen', type:'out', pl:0, cf:'fin'},
+};
+const DEFAULT_CATS = [
+  ['REV','Pendapatan Pelatihan In-House'],['REV','Pendapatan Pelatihan Publik'],['REV','Pendapatan Sertifikasi'],
+  ['COGS','Biaya Pengajar/Fasilitator Offline'],['COGS','Biaya Pengajar/Fasilitator Online'],['COGS','Aplikasi Perangkat Pembelajaran'],['COGS','Beban Sewa Tempat & Akomodasi Pelatihan'],['COGS','Konsumsi & Modul Peserta'],
+  ['PERS','Beban Gaji Pegawai'],['PERS','Biaya Pendidikan & Pelatihan Pegawai'],
+  ['GA','Beban Langganan Elektronik'],['GA','Beban ATK'],['GA','Beban Pengiriman Dokumen'],['GA','Beban Telepon & Internet'],['GA','Beban Listrik'],['GA','Beban Perizinan & Sertifikasi'],['GA','Biaya Promosi & Pemasaran'],['GA','Beban Sewa Kantor'],
+  ['DEP','Penyusutan Peralatan/Mesin Kantor'],['DEP','Amortisasi Perangkat Lunak'],
+  ['OTHIN','Pendapatan Bunga/Jasa Giro'],['OTHIN','Pendapatan Lainnya'],
+  ['OTHOUT','Biaya Administrasi Bank'],['OTHOUT','Beban Lainnya'],
+  ['ARCOL','Pelunasan Piutang'],
+  ['INVOUT','Pembelian Aset Tetap'],['INVIN','Penjualan Aset Tetap'],
+  ['CAPIN','Setoran Modal'],['LOANIN','Penerimaan Pinjaman'],['LOANOUT','Pembayaran Pokok Pinjaman'],['DIV','Pembagian Dividen'],
+];
+const DEF_SET = {company:'PT API',openDate:'',openCash:0,openAR:0,openFA:0,openAccDep:0,openLoan:0,openCapital:0};
+const MONTHS = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+const LKEY='pt-api-keuangan-v2', LKEY_V1='pt-api-keuangan-v1';
+const TBL={cats:'fin_categories',trx:'fin_transactions',rcv:'fin_receivables'};
+const CFG=window.APP_CONFIG||{};
+const REMOTE=!!(CFG.supabaseUrl&&CFG.supabaseAnonKey);
+
+/* ================= Util ================= */
+const $=s=>document.querySelector(s);
+const fmt=n=>{const v=Math.round(n||0);const s=new Intl.NumberFormat('id-ID').format(Math.abs(v));return v<0?'('+s+')':s};
+const rp=n=>'Rp '+fmt(n);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const today=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const zero=()=>Array(12).fill(0);
+const add=(a,b)=>a.map((v,i)=>v+b[i]);
+const neg=a=>a.map(v=>-v);
+const sum=a=>a.reduce((x,v)=>x+v,0);
+const mEnd=(y,m)=>`${y}-${String(m+1).padStart(2,'0')}-31`;
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),2400)}
+function busy(on){$('#busy').classList.toggle('hidden',!on);document.querySelectorAll('form button[type=submit]').forEach(b=>b.disabled=on)}
+function download(name,content,mime){const b=new Blob([content],{type:mime});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+function csv(rows){return '﻿'+rows.map(r=>r.map(v=>{v=v==null?'':String(v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(';')).join('\r\n')}
+const year=()=>+$('#yearSel').value||new Date().getFullYear();
+
+/* ================= Penyimpanan ================= */
+let db={settings:{...DEF_SET},cats:[],trx:[],rcv:[]};
+let sb=null, user=null;
+const who=()=>user?user.email:'lokal';
+
+function freshCats(){return DEFAULT_CATS.map(([g,n])=>({id:uid(),name:n,grp:g}))}
+function normalize(d){ // terima format v1 maupun v2
+  const out={settings:{...DEF_SET,...(d.settings||{})},cats:[],trx:[],rcv:[]};
+  out.cats=(d.cats||[]).map(c=>{let g=c.grp||c.group;
+    if(g==='FININ')g=/modal/i.test(c.name)?'CAPIN':'LOANIN';
+    if(g==='FINOUT')g=/dividen/i.test(c.name)?'DIV':'LOANOUT';
+    return {id:c.id,name:c.name,grp:GROUPS[g]?g:'OTHOUT'}});
+  if(!out.cats.some(c=>c.grp==='ARCOL'))out.cats.push({id:uid(),name:'Pelunasan Piutang',grp:'ARCOL'});
+  out.trx=(d.trx||[]).map(t=>({id:t.id,date:t.date,cat_id:t.cat_id||t.catId,descr:t.descr??t.desc??'',amount:Math.round(+t.amount),acc:t.acc||'Bank',ref:t.ref||'',rcv_id:t.rcv_id||null}));
+  out.rcv=(d.rcv||[]).map(r=>({id:r.id,inv_no:r.inv_no,customer:r.customer,inv_date:r.inv_date,due_date:r.due_date||null,descr:r.descr||'',amount:Math.round(+r.amount),cat_id:r.cat_id}));
+  return out;
+}
+const Store={
+  async load(){
+    if(!REMOTE){
+      let raw=localStorage.getItem(LKEY)||localStorage.getItem(LKEY_V1);
+      try{db=raw?normalize(JSON.parse(raw)):null}catch(e){db=null}
+      if(!db||!db.cats.length){db={settings:{...DEF_SET},cats:freshCats(),trx:[],rcv:[]}}
+      this.persist();return;
+    }
+    const all=async t=>{let rows=[],from=0;for(;;){const {data,error}=await sb.from(t).select('*').order('id').range(from,from+999);if(error)throw error;rows=rows.concat(data);if(data.length<1000)break;from+=1000}return rows};
+    const [cats,trx,rcv]=await Promise.all([all(TBL.cats),all(TBL.trx),all(TBL.rcv)]);
+    const st=await sb.from('fin_settings').select('*').eq('id',1).maybeSingle();if(st.error)throw st.error;
+    db={settings:{...DEF_SET,...(st.data?.data||{})},cats,trx:trx.map(t=>({...t,amount:+t.amount})),rcv:rcv.map(r=>({...r,amount:+r.amount}))};
+    if(!db.cats.length){await this.bulk('cats',freshCats())}
+  },
+  persist(){if(!REMOTE)localStorage.setItem(LKEY,JSON.stringify(db))},
+  stamp(r){return {...r,updated_by:who(),updated_at:new Date().toISOString()}},
+  async put(kind,row){
+    row=this.stamp(row);
+    if(REMOTE){const {error}=await sb.from(TBL[kind]).upsert(row);if(error)throw error}
+    const a=db[kind],i=a.findIndex(x=>x.id===row.id);i>=0?a[i]=row:a.push(row);this.persist();
+  },
+  async bulk(kind,rows){
+    rows=rows.map(r=>this.stamp(r));
+    if(REMOTE){for(let i=0;i<rows.length;i+=500){const {error}=await sb.from(TBL[kind]).upsert(rows.slice(i,i+500));if(error)throw error}}
+    const map=new Map(db[kind].map(x=>[x.id,x]));rows.forEach(r=>map.set(r.id,r));db[kind]=[...map.values()];this.persist();
+  },
+  async del(kind,id){
+    if(REMOTE){const {error}=await sb.from(TBL[kind]).delete().eq('id',id);if(error)throw error}
+    db[kind]=db[kind].filter(x=>x.id!==id);this.persist();
+  },
+  async saveSettings(){
+    if(REMOTE){const {error}=await sb.from('fin_settings').upsert({id:1,data:db.settings,updated_by:who(),updated_at:new Date().toISOString()});if(error)throw error}
+    this.persist();
+  },
+  async clear(){
+    if(REMOTE){for(const t of [TBL.trx,TBL.rcv,TBL.cats]){const {error}=await sb.from(t).delete().neq('id','');if(error)throw error}
+      const {error}=await sb.from('fin_settings').delete().eq('id',1);if(error)throw error}
+    db={settings:{...DEF_SET},cats:[],trx:[],rcv:[]};this.persist();
+  },
+  async wipeAll(){await this.clear();await this.bulk('cats',freshCats())},
+  async replaceAll(d){
+    await this.clear();db.settings=d.settings;await this.saveSettings();
+    await this.bulk('cats',d.cats);await this.bulk('rcv',d.rcv);await this.bulk('trx',d.trx);
+  }
+};
+async function run(fn,okMsg){busy(true);try{await fn();renderAll();if(okMsg)toast(okMsg);return true}catch(e){console.error(e);alert('Gagal menyimpan: '+(e.message||e)+'\nPeriksa koneksi internet lalu coba lagi.');return false}finally{busy(false)}}
+
+/* ================= Akuntansi ================= */
+const catById=id=>db.cats.find(c=>c.id===id);
+const typeOf=c=>c?GROUPS[c.grp].type:'out';
+const ymIdx=(d,y)=>+d.slice(0,4)===y?+d.slice(5,7)-1:-1;
+
+function monthlyByCat(y){ // transaksi kas per kategori per bulan
+  const m={};db.trx.forEach(t=>{const i=ymIdx(t.date,y);if(i>=0)(m[t.cat_id]||(m[t.cat_id]=zero()))[i]+=+t.amount});return m;
+}
+function invoiceByCat(y){const m={};db.rcv.forEach(r=>{const i=ymIdx(r.inv_date,y);if(i>=0)(m[r.cat_id]||(m[r.cat_id]=zero()))[i]+=+r.amount});return m}
+function plData(y){
+  const cash=monthlyByCat(y),inv=invoiceByCat(y),g={},byCat={};
+  Object.keys(GROUPS).forEach(k=>g[k]=zero());
+  db.cats.forEach(c=>{let v=cash[c.id]||null;if(c.grp==='REV'&&inv[c.id])v=v?add(v,inv[c.id]):inv[c.id].slice();if(v){byCat[c.id]=v;g[c.grp]=add(g[c.grp],v)}});
+  const rev=g.REV,gross=rev.map((v,i)=>v-g.COGS[i]);
+  const opex=g.PERS.map((v,i)=>v+g.GA[i]+g.DEP[i]);
+  const opInc=gross.map((v,i)=>v-opex[i]);
+  const nonop=g.OTHIN.map((v,i)=>v-g.OTHOUT[i]);
+  const net=opInc.map((v,i)=>v+nonop[i]);
+  return {g,byCat,cash,rev,gross,opex,opInc,nonop,net};
+}
+function netIncome(from,to){ // inklusif
+  let n=0;
+  db.trx.forEach(t=>{if(t.date<from||t.date>to)return;const c=catById(t.cat_id);if(!c||!GROUPS[c.grp].pl)return;n+=(typeOf(c)==='in'?1:-1)*t.amount});
+  db.rcv.forEach(r=>{if(r.inv_date>=from&&r.inv_date<=to)n+=+r.amount});
+  return n;
+}
+function openRetained(){const s=db.settings;return (+s.openCash||0)+(+s.openAR||0)+(+s.openFA||0)-(+s.openAccDep||0)-(+s.openLoan||0)-(+s.openCapital||0)}
+function balanceAt(cut,y){
+  const s=db.settings;const b={cash:+s.openCash||0,ar:+s.openAR||0,fa:+s.openFA||0,ad:+s.openAccDep||0,loan:+s.openLoan||0,cap:+s.openCapital||0,div:0};
+  db.trx.forEach(t=>{if(t.date>cut)return;const c=catById(t.cat_id);if(!c)return;const g=GROUPS[c.grp],a=+t.amount;
+    if(g.cf)b.cash+=(g.type==='in'?1:-1)*a;
+    switch(c.grp){case'ARCOL':b.ar-=a;break;case'INVOUT':b.fa+=a;break;case'INVIN':b.fa-=a;break;case'DEP':b.ad+=a;break;
+      case'CAPIN':b.cap+=a;break;case'LOANIN':b.loan+=a;break;case'LOANOUT':b.loan-=a;break;case'DIV':b.div+=a;break}});
+  db.rcv.forEach(r=>{if(r.inv_date<=cut)b.ar+=+r.amount});
+  b.niPrior=netIncome('0000-00-00',`${y-1}-12-31`);b.niYear=netIncome(`${y}-01-01`,cut);
+  b.re=openRetained()+b.niPrior-b.div;
+  b.assets=b.cash+b.ar+b.fa-b.ad;b.le=b.loan+b.cap+b.re+b.niYear;
+  return b;
+}
+function cashBefore(y){return balanceAt(`${y-1}-12-31`,y).cash}
+function rcvPaid(id,exceptTrx){return db.trx.filter(t=>t.rcv_id===id&&t.id!==exceptTrx).reduce((a,t)=>a+ +t.amount,0)}
+function rcvStatus(r){const paid=rcvPaid(r.id),rest=r.amount-paid,td=today();
+  const late=r.due_date&&r.due_date<td?Math.round((new Date(td)-new Date(r.due_date))/864e5):0;
+  return {paid,rest,late,st:rest<=0?'paid':late>0?'over':'open'}}
+
+/* ================= Baris laporan ================= */
+function plRows(y){
+  const p=plData(y),R=[];
+  const cr=grp=>db.cats.filter(c=>c.grp===grp&&p.byCat[c.id]).map(c=>({ind:1,label:c.name,v:p.byCat[c.id]}));
+  R.push({cls:'grp',label:'PENDAPATAN'},...cr('REV'),{cls:'sub',label:'Total Pendapatan',v:p.rev});
+  R.push({cls:'grp',label:'BEBAN POKOK PENDAPATAN'},...cr('COGS'),{cls:'sub',label:'Total HPP',v:p.g.COGS});
+  R.push({cls:'tot',label:'LABA BRUTO',v:p.gross},{cls:'grp',label:'BEBAN OPERASIONAL'});
+  [['PERS','Jumlah Beban Personalia'],['GA','Jumlah Beban Umum & Administrasi'],['DEP','Jumlah Penyusutan & Amortisasi']].forEach(([k,l])=>{const r=cr(k);if(r.length)R.push({cls:'it',label:GROUPS[k].label},...r);R.push({cls:'sub',label:l,v:p.g[k]})});
+  R.push({cls:'sub',label:'JUMLAH BEBAN OPERASIONAL',v:p.opex},{cls:'tot',label:'LABA OPERASIONAL',v:p.opInc});
+  R.push({cls:'grp',label:'PENGHASILAN / (BEBAN) NON OPERASIONAL'},...cr('OTHIN'),...cr('OTHOUT').map(r=>({...r,v:neg(r.v)})),{cls:'sub',label:'Jumlah Non Operasional',v:p.nonop});
+  R.push({cls:'big',label:'LABA (RUGI) BERSIH',v:p.net});
+  return R;
+}
+function cfData(y){
+  const cash=monthlyByCat(y),sec={op:{in:[],out:[]},inv:{in:[],out:[]},fin:{in:[],out:[]}};
+  db.cats.forEach(c=>{const g=GROUPS[c.grp];if(!g.cf||!cash[c.id])return;sec[g.cf][g.type].push({label:c.name,v:cash[c.id]})});
+  const net=k=>{let a=zero();sec[k].in.forEach(r=>a=add(a,r.v));sec[k].out.forEach(r=>a=a.map((x,i)=>x-r.v[i]));return a};
+  const nOp=net('op'),nInv=net('inv'),nFin=net('fin'),nAll=nOp.map((v,i)=>v+nInv[i]+nFin[i]);
+  const opening=[],closing=[];let bal=cashBefore(y);nAll.forEach(v=>{opening.push(bal);bal+=v;closing.push(bal)});
+  return {sec,nOp,nInv,nFin,nAll,opening,closing};
+}
+function cfRows(y){
+  const c=cfData(y),R=[];
+  const block=(k,t,l,n)=>{R.push({cls:'grp',label:t});c.sec[k].in.forEach(r=>R.push({ind:1,label:'Penerimaan: '+r.label,v:r.v}));c.sec[k].out.forEach(r=>R.push({ind:1,label:'Pembayaran: '+r.label,v:neg(r.v)}));
+    if(!c.sec[k].in.length&&!c.sec[k].out.length)R.push({ind:1,label:'(tidak ada)',v:zero()});R.push({cls:'sub',label:l,v:n})};
+  block('op','ARUS KAS DARI AKTIVITAS OPERASI','Kas Bersih dari Aktivitas Operasi',c.nOp);
+  block('inv','ARUS KAS DARI AKTIVITAS INVESTASI','Kas Bersih dari Aktivitas Investasi',c.nInv);
+  block('fin','ARUS KAS DARI AKTIVITAS PENDANAAN','Kas Bersih dari Aktivitas Pendanaan',c.nFin);
+  R.push({cls:'tot',label:'KENAIKAN / (PENURUNAN) KAS BERSIH',v:c.nAll});
+  R.push({cls:'sub',label:'Saldo Kas Awal Periode',v:c.opening,tot:'first'});
+  R.push({cls:'big',label:'SALDO KAS AKHIR PERIODE',v:c.closing,tot:'last'});
+  return R;
+}
+function bsRows(y){
+  const B=MONTHS.map((_,m)=>balanceAt(mEnd(y,m),y)),col=f=>B.map(f),L='last',R=[];
+  R.push({cls:'grp',label:'ASET'});
+  R.push({ind:1,label:'Kas dan Bank',v:col(b=>b.cash),tot:L},{ind:1,label:'Piutang Usaha',v:col(b=>b.ar),tot:L});
+  R.push({cls:'sub',label:'Jumlah Aset Lancar',v:col(b=>b.cash+b.ar),tot:L});
+  R.push({ind:1,label:'Aset Tetap (harga beli)',v:col(b=>b.fa),tot:L},{ind:1,label:'Akumulasi Penyusutan',v:col(b=>-b.ad),tot:L});
+  R.push({cls:'sub',label:'Jumlah Aset Tidak Lancar (nilai buku)',v:col(b=>b.fa-b.ad),tot:L});
+  R.push({cls:'tot',label:'TOTAL ASET',v:col(b=>b.assets),tot:L});
+  R.push({cls:'grp',label:'KEWAJIBAN DAN MODAL'});
+  R.push({ind:1,label:'Pinjaman / Utang',v:col(b=>b.loan),tot:L},{cls:'sub',label:'Jumlah Kewajiban',v:col(b=>b.loan),tot:L});
+  R.push({ind:1,label:'Modal Disetor',v:col(b=>b.cap),tot:L},{ind:1,label:'Saldo Laba Tahun Lalu (setelah dividen)',v:col(b=>b.re),tot:L},{ind:1,label:'Laba (Rugi) Tahun Berjalan',v:col(b=>b.niYear),tot:L});
+  R.push({cls:'sub',label:'Jumlah Modal',v:col(b=>b.cap+b.re+b.niYear),tot:L});
+  R.push({cls:'tot',label:'TOTAL KEWAJIBAN DAN MODAL',v:col(b=>b.le),tot:L});
+  R.push({cls:'chk',label:'Selisih (harus 0)',v:col(b=>b.assets-b.le),tot:L});
+  return R;
+}
+const rowTot=r=>r.tot==='first'?r.v[0]:r.tot==='last'?r.v[11]:sum(r.v);
+function renderRows(el,R,y,totLabel){
+  $(el).innerHTML=`<tr><th>Keterangan</th>${MONTHS.map(m=>`<th class="num">${m}</th>`).join('')}<th class="num">${totLabel||'Total '+y}</th></tr>`+
+    R.map(r=>`<tr class="${r.cls||''}"><td class="${r.ind?'ind':''}">${esc(r.label)}</td>${r.v?r.v.map(v=>`<td class="num">${Math.round(v)?fmt(v):'-'}</td>`).join('')+`<td class="num"><b>${fmt(rowTot(r))}</b></td>`:'<td colspan="13"></td>'}</tr>`).join('');
+}
+function rowsCSV(title,R,y,totLabel){
+  const out=[[db.settings.company],[title],[],['Keterangan',...MONTHS,totLabel||'Total '+y]];
+  R.forEach(r=>out.push(r.v?[(r.ind?'   ':'')+r.label,...r.v.map(Math.round),Math.round(rowTot(r))]:[r.label]));return out;
+}
+
+/* ================= Render ================= */
+function renderYears(){
+  const ys=new Set([new Date().getFullYear()]);db.trx.forEach(t=>ys.add(+t.date.slice(0,4)));db.rcv.forEach(r=>ys.add(+r.inv_date.slice(0,4)));
+  const sel=$('#yearSel'),cur=+sel.value||new Date().getFullYear();
+  sel.innerHTML=[...ys].sort().map(y=>`<option ${y===cur?'selected':''}>${y}</option>`).join('');
+  const tm=$('#tMonth').value;$('#tMonth').innerHTML='<option value="">Semua bulan</option>'+MONTHS.map((m,i)=>`<option value="${i+1}">${m} ${year()}</option>`).join('');$('#tMonth').value=tm;
+}
+function renderDash(){
+  const y=year(),p=plData(y);
+  const inc=sum(p.rev)+sum(p.g.OTHIN),exp=sum(p.g.COGS)+sum(p.opex)+sum(p.g.OTHOUT),net=sum(p.net);
+  $('#kIn').textContent=rp(inc);$('#kOut').textContent=rp(exp);
+  $('#kPL').textContent=rp(net);$('#kPL').className='val '+(net>=0?'pos':'neg');
+  $('#kMargin').textContent=inc?`Margin laba bersih ${(net/inc*100).toFixed(1)}%`:'';
+  const cut=y===new Date().getFullYear()?today():`${y}-12-31`;$('#kCash').textContent=rp(balanceAt(cut,y).cash);
+  const st=db.rcv.map(r=>({r,...rcvStatus(r)})).filter(x=>x.rest>0);
+  $('#kAR').textContent=rp(sum(st.map(x=>x.rest)));
+  const ov=st.filter(x=>x.st==='over');$('#kAROver').innerHTML=ov.length?`<span class="neg">${ov.length} invoice telat · ${rp(sum(ov.map(x=>x.rest)))}</span>`:'<span class="muted">Tidak ada yang telat</span>';
+  drawChart(p.rev.map((v,i)=>v+p.g.OTHIN[i]),p.g.COGS.map((v,i)=>v+p.opex[i]+p.g.OTHOUT[i]),p.net);
+  const ex=db.cats.filter(c=>GROUPS[c.grp].pl&&typeOf(c)==='out'&&p.byCat[c.id]).map(c=>[c.name,sum(p.byCat[c.id])]).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  $('#topExp').innerHTML=ex.length?`<table>${ex.map(([n,v])=>`<tr><td>${esc(n)}</td><td class="num">${rp(v)}</td><td class="num muted">${exp?(v/exp*100).toFixed(1)+'%':''}</td></tr>`).join('')}</table>`:'<p class="muted">Belum ada data beban.</p>';
+  const lt=ov.sort((a,b)=>b.late-a.late).slice(0,5);
+  $('#topAR').innerHTML=lt.length?`<table>${lt.map(x=>`<tr><td>${esc(x.r.customer)}<div class="small muted">${esc(x.r.inv_no)}</div></td><td class="num">${rp(x.rest)}</td><td class="num neg">${x.late} hari</td></tr>`).join('')}</table>`:'<p class="muted">Tidak ada piutang yang telat.</p>';
+}
+function drawChart(inc,exp,net){
+  const svg=$('#chart'),W=svg.clientWidth||900,H=240,pl=70,pb=24,pt=10;
+  const mx=Math.max(1,...inc,...exp,...net),mn=Math.min(0,...net),rng=mx-mn||1;
+  const y=v=>pt+(H-pt-pb)*(1-(v-mn)/rng),bw=(W-pl-10)/12;let s='';
+  for(let k=0;k<=4;k++){const v=mn+rng*k/4;s+=`<line x1="${pl}" x2="${W-5}" y1="${y(v)}" y2="${y(v)}" stroke="#eee"/><text x="${pl-6}" y="${y(v)+4}" font-size="10" text-anchor="end" fill="#6b7280">${short(v)}</text>`}
+  s+=`<line x1="${pl}" x2="${W-5}" y1="${y(0)}" y2="${y(0)}" stroke="#9ca3af"/>`;
+  inc.forEach((v,i)=>{const x=pl+i*bw;
+    s+=`<rect x="${x+bw*.15}" y="${y(v)}" width="${bw*.33}" height="${y(0)-y(v)}" fill="#0f5c8c"><title>Pendapatan ${MONTHS[i]}: ${rp(v)}</title></rect>`;
+    s+=`<rect x="${x+bw*.52}" y="${y(exp[i])}" width="${bw*.33}" height="${y(0)-y(exp[i])}" fill="#e07a5f"><title>Beban ${MONTHS[i]}: ${rp(exp[i])}</title></rect>`;
+    s+=`<text x="${x+bw/2}" y="${H-6}" font-size="11" text-anchor="middle" fill="#6b7280">${MONTHS[i]}</text>`});
+  s+=`<polyline fill="none" stroke="#13795b" stroke-width="2" points="${net.map((v,i)=>`${pl+i*bw+bw/2},${y(v)}`).join(' ')}"/>`;
+  net.forEach((v,i)=>s+=`<circle cx="${pl+i*bw+bw/2}" cy="${y(v)}" r="3" fill="#13795b"><title>Laba ${MONTHS[i]}: ${rp(v)}</title></circle>`);
+  svg.innerHTML=s;
+}
+function short(v){const a=Math.abs(v);if(a>=1e9)return (v/1e9).toFixed(1)+' M';if(a>=1e6)return (v/1e6).toFixed(0)+' jt';if(a>=1e3)return (v/1e3).toFixed(0)+' rb';return Math.round(v)}
+
+/* ---- Transaksi ---- */
+function catOptions(filter){return Object.entries(GROUPS).filter(([k,g])=>filter(k,g)).map(([k,g])=>{const cs=db.cats.filter(c=>c.grp===k);if(!cs.length)return'';
+  return `<optgroup label="${esc(g.label)}">${cs.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</optgroup>`}).join('')}
+function fillCatSelect(){const t=$('#fType').value,cur=$('#fCat').value;$('#fCat').innerHTML=catOptions((k,g)=>g.type===t);
+  if(cur&&catById(cur)&&typeOf(catById(cur))===t)$('#fCat').value=cur;onCatChange()}
+function onCatChange(){const c=catById($('#fCat').value),isAR=c&&c.grp==='ARCOL';$('#fRcvWrap').classList.toggle('hidden',!isAR);
+  if(isAR){const cur=$('#fRcv').value,editId=$('#fId').value;
+    const list=db.rcv.filter(r=>r.amount-rcvPaid(r.id,editId)>0||r.id===cur).sort((a,b)=>a.inv_date.localeCompare(b.inv_date));
+    $('#fRcv').innerHTML='<option value="">— pilih invoice —</option>'+list.map(r=>`<option value="${r.id}">${esc(r.inv_no)} · ${esc(r.customer)} · sisa ${fmt(r.amount-rcvPaid(r.id,editId))}</option>`).join('');$('#fRcv').value=cur}}
+function filteredTrx(){
+  const y=year(),m=$('#tMonth').value,tp=$('#tType').value,q=$('#tSearch').value.toLowerCase();
+  return db.trx.filter(t=>{if(+t.date.slice(0,4)!==y)return false;if(m&&+t.date.slice(5,7)!==+m)return false;
+    const c=catById(t.cat_id);if(tp&&typeOf(c)!==tp)return false;
+    if(q&&!(`${t.descr} ${c?c.name:''} ${t.ref}`.toLowerCase().includes(q)))return false;return true})
+    .sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
+}
+function renderTrx(){
+  const rows=filteredTrx();let ti=0,to=0;
+  $('#trxTable').innerHTML=`<tr><th>Tanggal</th><th>Jenis</th><th>Kategori</th><th>Keterangan</th><th>Akun</th><th>Bukti</th><th class="num">Jumlah (Rp)</th><th>Diinput</th><th class="no-print"></th></tr>`+
+    (rows.length?rows.map(t=>{const c=catById(t.cat_id),tp=typeOf(c);tp==='in'?ti+=+t.amount:to+=+t.amount;
+      return `<tr><td>${t.date}</td><td><span class="tag ${tp}">${tp==='in'?'Masuk':'Keluar'}</span></td><td>${esc(c?c.name:'(kategori terhapus)')}</td><td style="white-space:normal;min-width:200px">${esc(t.descr)}</td><td>${esc(t.acc)}</td><td>${esc(t.ref)}</td><td class="num">${fmt(t.amount)}</td><td class="small muted">${esc((t.updated_by||'').split('@')[0])}</td>
+      <td class="no-print"><button class="btn sec sm" onclick="editTrx('${t.id}')">Ubah</button> <button class="btn danger sm" onclick="delTrx('${t.id}')">Hapus</button></td></tr>`}).join('')
+    :`<tr><td colspan="9" class="muted">Tidak ada transaksi pada filter ini.</td></tr>`);
+  $('#trxSum').innerHTML=`${rows.length} transaksi · Masuk <b class="pos">${rp(ti)}</b> · Keluar <b class="neg">${rp(to)}</b> · Selisih <b>${rp(ti-to)}</b>`;
+}
+function gotoTab(t){document.querySelector(`nav button[data-tab=${t}]`).click()}
+window.editTrx=id=>{const t=db.trx.find(x=>x.id===id);if(!t)return;const c=catById(t.cat_id);
+  $('#fId').value=t.id;$('#fDate').value=t.date;$('#fType').value=typeOf(c);fillCatSelect();$('#fCat').value=t.cat_id;$('#fRcv').innerHTML=`<option value="${t.rcv_id||''}"></option>`;$('#fRcv').value=t.rcv_id||'';onCatChange();
+  $('#fDesc').value=t.descr;$('#fAmt').value=t.amount;$('#fAcc').value=t.acc;$('#fRef').value=t.ref;
+  $('#formTitle').textContent='Ubah Transaksi';$('#fSubmit').textContent='Simpan Perubahan';$('#fCancel').classList.remove('hidden');window.scrollTo({top:0,behavior:'smooth'})};
+window.delTrx=id=>{if(!confirm('Hapus transaksi ini?'))return;run(()=>Store.del('trx',id),'Transaksi dihapus')};
+function resetForm(){$('#trxForm').reset();$('#fId').value='';$('#fRcv').value='';$('#fDate').value=today();fillCatSelect();$('#formTitle').textContent='Catat Transaksi Kas/Bank';$('#fSubmit').textContent='Simpan';$('#fCancel').classList.add('hidden')}
+
+/* ---- Piutang ---- */
+function renderRcv(){
+  const rc=$('#rCat').value;$('#rCat').innerHTML=catOptions(k=>k==='REV');if(rc&&catById(rc))$('#rCat').value=rc;
+  $('#custList').innerHTML=[...new Set(db.rcv.map(r=>r.customer))].map(c=>`<option value="${esc(c)}">`).join('');
+  const all=db.rcv.map(r=>({r,...rcvStatus(r)}));
+  const open=all.filter(x=>x.rest>0),bk=[['Belum jatuh tempo',x=>x.late<=0],['Telat 1–30 hari',x=>x.late>0&&x.late<=30],['Telat 31–60 hari',x=>x.late>30&&x.late<=60],['Telat 61–90 hari',x=>x.late>60&&x.late<=90],['Telat > 90 hari',x=>x.late>90]];
+  $('#aging').innerHTML=bk.map(([l,f],i)=>{const s=open.filter(f);return `<div class="card kpi"><div class="lbl">${l}</div><div class="val ${i>=2&&s.length?'neg':i===1&&s.length?'warn':''}">${rp(sum(s.map(x=>x.rest)))}</div><div class="small muted">${s.length} invoice</div></div>`}).join('');
+  const f=$('#rFilter').value,q=$('#rSearch').value.toLowerCase();
+  const rows=all.filter(x=>(!f||(f==='open'?x.rest>0:x.st===f))&&(!q||`${x.r.customer} ${x.r.inv_no}`.toLowerCase().includes(q))).sort((a,b)=>a.r.inv_date.localeCompare(b.r.inv_date));
+  $('#rcvTable').innerHTML=`<tr><th>No. Invoice</th><th>Klien</th><th>Tgl Invoice</th><th>Jatuh Tempo</th><th>Keterangan</th><th class="num">Tagihan</th><th class="num">Dibayar</th><th class="num">Sisa</th><th>Status</th><th class="no-print"></th></tr>`+
+    (rows.length?rows.map(x=>{const r=x.r;const tag=x.st==='paid'?'<span class="tag in">Lunas</span>':x.st==='over'?`<span class="tag out">Telat ${x.late} hr</span>`:'<span class="tag nt">Belum jatuh tempo</span>';
+      return `<tr><td>${esc(r.inv_no)}</td><td>${esc(r.customer)}</td><td>${r.inv_date}</td><td>${r.due_date||'-'}</td><td style="white-space:normal;min-width:180px">${esc(r.descr)}</td><td class="num">${fmt(r.amount)}</td><td class="num">${fmt(x.paid)}</td><td class="num"><b>${fmt(x.rest)}</b></td><td>${tag}</td>
+      <td class="no-print">${x.rest>0?`<button class="btn sm" onclick="payRcv('${r.id}')">Bayar</button> `:''}<button class="btn sec sm" onclick="editRcv('${r.id}')">Ubah</button> <button class="btn danger sm" onclick="delRcv('${r.id}')">Hapus</button></td></tr>`}).join('')
+    :`<tr><td colspan="10" class="muted">Tidak ada invoice pada filter ini.</td></tr>`);
+}
+window.payRcv=id=>{const r=db.rcv.find(x=>x.id===id),st=rcvStatus(r);gotoTab('trx');resetForm();
+  $('#fType').value='in';fillCatSelect();$('#fCat').value=db.cats.find(c=>c.grp==='ARCOL').id;onCatChange();$('#fRcv').value=id;
+  $('#fAmt').value=st.rest;$('#fDesc').value=`Pelunasan ${r.inv_no} – ${r.customer}`;$('#fRef').value=r.inv_no;$('#fDate').focus();toast('Cek tanggal & jumlah, lalu Simpan')};
+window.editRcv=id=>{const r=db.rcv.find(x=>x.id===id);$('#rId').value=r.id;$('#rNo').value=r.inv_no;$('#rCust').value=r.customer;$('#rDate').value=r.inv_date;$('#rDue').value=r.due_date||'';
+  $('#rCat').value=r.cat_id;$('#rDesc').value=r.descr||'';$('#rAmt').value=r.amount;$('#rFormTitle').textContent='Ubah Invoice';$('#rCancel').classList.remove('hidden');window.scrollTo({top:0,behavior:'smooth'})};
+window.delRcv=id=>{if(db.trx.some(t=>t.rcv_id===id))return alert('Invoice ini sudah punya pelunasan. Hapus dulu transaksi pelunasannya di menu Transaksi.');
+  if(!confirm('Hapus invoice ini? Pendapatannya juga akan hilang dari Laba Rugi.'))return;run(()=>Store.del('rcv',id),'Invoice dihapus')};
+function resetRcv(){$('#rcvForm').reset();$('#rId').value='';$('#rFormTitle').textContent='Catat Invoice / Piutang';$('#rCancel').classList.add('hidden');$('#rDate').value=today()}
+
+/* ---- Kategori ---- */
+function renderCats(){
+  const cg=$('#cGroup').value;$('#cGroup').innerHTML=Object.entries(GROUPS).map(([k,g])=>`<option value="${k}">${g.type==='in'?'[Masuk]':'[Keluar]'} ${esc(g.label)}</option>`).join('');if(cg)$('#cGroup').value=cg;
+  const used={};db.trx.forEach(t=>used[t.cat_id]=(used[t.cat_id]||0)+1);db.rcv.forEach(r=>used[r.cat_id]=(used[r.cat_id]||0)+1);
+  $('#catTable').innerHTML=`<tr><th>Kategori</th><th>Kelompok</th><th>Jenis</th><th>Laba Rugi?</th><th>Arus Kas</th><th class="num">Dipakai</th><th class="no-print"></th></tr>`+
+    Object.keys(GROUPS).flatMap(k=>db.cats.filter(c=>c.grp===k)).map(c=>{const g=GROUPS[c.grp];
+      return `<tr><td>${esc(c.name)}</td><td>${esc(g.label)}</td><td><span class="tag ${g.type}">${g.type==='in'?'Masuk':'Keluar'}</span></td><td>${g.pl?'Ya':'Tidak'}</td><td>${{op:'Operasi',inv:'Investasi',fin:'Pendanaan'}[g.cf]||'Tidak'}</td><td class="num">${used[c.id]||0}</td>
+      <td class="no-print"><button class="btn sec sm" onclick="editCat('${c.id}')">Ubah</button> <button class="btn danger sm" onclick="delCat('${c.id}')">Hapus</button></td></tr>`}).join('');
+}
+window.editCat=id=>{const c=catById(id);$('#cId').value=c.id;$('#cName').value=c.name;$('#cGroup').value=c.grp;$('#cCancel').classList.remove('hidden');window.scrollTo({top:0,behavior:'smooth'})};
+window.delCat=id=>{const c=catById(id);if(db.trx.some(t=>t.cat_id===id)||db.rcv.some(r=>r.cat_id===id))return alert('Kategori ini sudah dipakai. Ubah namanya saja, atau pindahkan dulu transaksinya.');
+  if(c.grp==='ARCOL'&&db.cats.filter(x=>x.grp==='ARCOL').length===1)return alert('Kategori Pelunasan Piutang wajib ada minimal satu.');
+  if(!confirm('Hapus kategori ini?'))return;run(()=>Store.del('cats',id),'Kategori dihapus')};
+
+/* ---- Pengaturan ---- */
+function renderSettings(){
+  const s=db.settings;$('#sCompany').value=s.company;$('#sOpenDate').value=s.openDate||'';
+  $('#sCash').value=s.openCash;$('#sAR').value=s.openAR;$('#sFA').value=s.openFA;$('#sAD').value=s.openAccDep;$('#sLoan').value=s.openLoan;$('#sCap').value=s.openCapital;
+  $('#sRE').textContent=rp(openRetained());
+  $('#hdrCompany').textContent=s.company||'PT API';document.title='Laporan Keuangan – '+(s.company||'PT API');
+  document.querySelectorAll('.phCompany').forEach(e=>e.textContent=s.company);document.querySelectorAll('.phYear').forEach(e=>e.textContent=year());
+  $('#storeNote').innerHTML=REMOTE?'<b>Mode online:</b> data tersimpan di database (Supabase) dan bisa diakses bersama oleh pengguna yang terdaftar. Tetap unduh backup tiap akhir bulan sebagai arsip.'
+    :'<b>Mode uji coba lokal:</b> data hanya tersimpan di browser ini. Isi <code>config.js</code> untuk mengaktifkan database online & login.';
+}
+function renderAll(){renderYears();renderSettings();fillCatSelect();renderTrx();renderRcv();renderRows('#plTable',plRows(year()),year());renderRows('#cfTable',cfRows(year()),year());renderRows('#bsTable',bsRows(year()),year(),'Akhir '+year());renderCats();renderDash()}
+
+/* ================= Event ================= */
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));
+  document.querySelectorAll('main>section').forEach(s=>s.classList.toggle('hidden',s.id!=='tab-'+b.dataset.tab));if(b.dataset.tab==='dash')renderDash()});
+$('#yearSel').onchange=renderAll;
+$('#fType').onchange=fillCatSelect;$('#fCat').onchange=onCatChange;
+$('#fRcv').onchange=()=>{const r=db.rcv.find(x=>x.id===$('#fRcv').value);if(r&&!$('#fId').value){$('#fAmt').value=r.amount-rcvPaid(r.id);if(!$('#fDesc').value)$('#fDesc').value=`Pelunasan ${r.inv_no} – ${r.customer}`}};
+['#tMonth','#tType'].forEach(s=>$(s).onchange=renderTrx);$('#tSearch').oninput=renderTrx;
+$('#rFilter').onchange=renderRcv;$('#rSearch').oninput=renderRcv;
+$('#fCancel').onclick=resetForm;$('#rCancel').onclick=resetRcv;
+$('#trxForm').onsubmit=async e=>{e.preventDefault();const amt=Math.round(+$('#fAmt').value),c=catById($('#fCat').value);
+  if(!c)return alert('Pilih kategori.');if(!(amt>0))return alert('Jumlah harus lebih dari 0.');
+  const rec={id:$('#fId').value||uid(),date:$('#fDate').value,cat_id:c.id,descr:$('#fDesc').value.trim(),amount:amt,acc:$('#fAcc').value,ref:$('#fRef').value.trim(),rcv_id:null};
+  if(c.grp==='ARCOL'){rec.rcv_id=$('#fRcv').value||null;if(!rec.rcv_id)return alert('Pilih invoice yang dilunasi.');
+    const r=db.rcv.find(x=>x.id===rec.rcv_id),rest=r.amount-rcvPaid(r.id,rec.id);
+    if(rec.date<r.inv_date)return alert('Tanggal pelunasan tidak boleh sebelum tanggal invoice.');
+    if(amt>rest&&!confirm(`Jumlah (${fmt(amt)}) melebihi sisa tagihan (${fmt(rest)}). Tetap simpan?`))return}
+  const wasEdit=!!$('#fId').value,keep={d:rec.date,t:$('#fType').value};
+  if(+rec.date.slice(0,4)!==year()){renderYears.pending=rec.date.slice(0,4)}
+  if(await run(()=>Store.put('trx',rec),wasEdit?'Perubahan disimpan':'Transaksi tersimpan')){
+    if(renderYears.pending){$('#yearSel').value=renderYears.pending;renderYears.pending=null;renderAll()}
+    resetForm();$('#fDate').value=keep.d;$('#fType').value=keep.t;fillCatSelect()}};
+$('#rcvForm').onsubmit=async e=>{e.preventDefault();const amt=Math.round(+$('#rAmt').value);if(!(amt>0))return alert('Jumlah harus lebih dari 0.');
+  const rec={id:$('#rId').value||uid(),inv_no:$('#rNo').value.trim(),customer:$('#rCust').value.trim(),inv_date:$('#rDate').value,due_date:$('#rDue').value||null,cat_id:$('#rCat').value,descr:$('#rDesc').value.trim(),amount:amt};
+  if(!rec.cat_id)return alert('Pilih jenis pendapatan.');
+  if(rec.due_date&&rec.due_date<rec.inv_date)return alert('Jatuh tempo tidak boleh sebelum tanggal invoice.');
+  if(db.rcv.some(r=>r.inv_no.toLowerCase()===rec.inv_no.toLowerCase()&&r.id!==rec.id))return alert('No. invoice sudah dipakai.');
+  if($('#rId').value&&amt<rcvPaid(rec.id)&&!confirm('Jumlah baru lebih kecil dari yang sudah dibayar. Lanjut?'))return;
+  if(await run(()=>Store.put('rcv',rec),'Invoice tersimpan'))resetRcv()};
+$('#catForm').onsubmit=async e=>{e.preventDefault();const id=$('#cId').value,name=$('#cName').value.trim(),grp=$('#cGroup').value;
+  if(db.cats.some(c=>c.name.toLowerCase()===name.toLowerCase()&&c.id!==id))return alert('Nama kategori sudah ada.');
+  if(id){const c=catById(id);const usedT=db.trx.some(t=>t.cat_id===id),usedR=db.rcv.some(r=>r.cat_id===id);
+    if((usedT||usedR)&&GROUPS[c.grp].type!==GROUPS[grp].type)return alert('Kategori sudah dipakai; jenis Masuk/Keluar tidak bisa diubah.');
+    if(usedR&&grp!=='REV')return alert('Kategori ini dipakai invoice, harus tetap di kelompok Pendapatan Usaha.');
+    if(c.grp==='ARCOL'&&grp!=='ARCOL'&&usedT)return alert('Kategori ini dipakai untuk pelunasan piutang, kelompoknya tidak bisa diubah.');
+    if(c.grp!=='ARCOL'&&grp==='ARCOL'&&usedT)return alert('Kategori yang sudah dipakai tidak bisa dipindah ke Pelunasan Piutang.')}
+  if(await run(()=>Store.put('cats',{id:id||uid(),name,grp}),'Kategori disimpan')){$('#catForm').reset();$('#cId').value='';$('#cCancel').classList.add('hidden')}};
+$('#cCancel').onclick=()=>{$('#catForm').reset();$('#cId').value='';$('#cCancel').classList.add('hidden')};
+$('#setForm').onsubmit=e=>{e.preventDefault();const n=s=>Math.round(+$(s).value||0);
+  Object.assign(db.settings,{company:$('#sCompany').value.trim()||'PT API',openDate:$('#sOpenDate').value,openCash:n('#sCash'),openAR:n('#sAR'),openFA:n('#sFA'),openAccDep:n('#sAD'),openLoan:n('#sLoan'),openCapital:n('#sCap')});
+  run(()=>Store.saveSettings(),'Pengaturan disimpan')};
+window.addEventListener('resize',()=>{if(!$('#tab-dash').classList.contains('hidden'))renderDash()});
+
+/* ---- Ekspor ---- */
+$('#expTrx').onclick=()=>{const rows=[['Tanggal','Jenis','Kategori','Kelompok','Keterangan','Akun','No Bukti','Jumlah','No Invoice','Diinput oleh']];
+  filteredTrx().forEach(t=>{const c=catById(t.cat_id),r=t.rcv_id?db.rcv.find(x=>x.id===t.rcv_id):null;rows.push([t.date,typeOf(c)==='in'?'Masuk':'Keluar',c?c.name:'',c?GROUPS[c.grp].label:'',t.descr,t.acc,t.ref,t.amount,r?r.inv_no:'',t.updated_by||''])});
+  download(`transaksi_${year()}.csv`,csv(rows),'text/csv');toast('CSV transaksi diunduh')};
+$('#expRcv').onclick=()=>{const rows=[['No Invoice','Klien','Tgl Invoice','Jatuh Tempo','Jenis Pendapatan','Keterangan','Tagihan','Dibayar','Sisa','Status','Telat (hari)']];
+  db.rcv.map(r=>({r,...rcvStatus(r)})).sort((a,b)=>a.r.inv_date.localeCompare(b.r.inv_date)).forEach(x=>rows.push([x.r.inv_no,x.r.customer,x.r.inv_date,x.r.due_date||'',catById(x.r.cat_id)?.name||'',x.r.descr,x.r.amount,x.paid,x.rest,{paid:'Lunas',over:'Telat',open:'Belum jatuh tempo'}[x.st],x.rest>0?Math.max(0,x.late):'']));
+  download(`piutang_${today()}.csv`,csv(rows),'text/csv');toast('CSV piutang diunduh')};
+document.querySelectorAll('[data-exp]').forEach(b=>b.onclick=()=>{const y=year(),k=b.dataset.exp;
+  const [title,R,tl]={pl:['Laporan Laba Rugi Tahun '+y,plRows(y)],cf:['Laporan Arus Kas Tahun '+y,cfRows(y)],bs:['Neraca per Akhir Bulan Tahun '+y,bsRows(y),'Akhir '+y]}[k];
+  download(`${{pl:'laba_rugi',cf:'arus_kas',bs:'neraca'}[k]}_${y}.csv`,csv(rowsCSV(title,R,y,tl)),'text/csv');toast('CSV diunduh')});
+
+/* ---- Backup / impor ---- */
+$('#bkDown').onclick=()=>{download(`backup_keuangan_${today()}.json`,JSON.stringify({app:'pt-api-keuangan',version:2,exported:new Date().toISOString(),...db},null,1),'application/json');toast('Backup diunduh')};
+$('#bkUpBtn').onclick=()=>$('#bkUp').click();
+$('#bkUp').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const r=new FileReader();r.onload=()=>{let d;try{d=normalize(JSON.parse(r.result));if(d.cats.length<2)throw 0}catch(x){return alert('File backup tidak valid.')}
+  if(prompt(`Backup berisi ${d.trx.length} transaksi & ${d.rcv.length} invoice.\nSemua data saat ini akan DIGANTI${REMOTE?' (untuk semua pengguna)':''}.\nKetik GANTI untuk lanjut.`)!=='GANTI')return;
+  run(()=>Store.replaceAll(d),'Backup dipulihkan')};r.readAsText(f)};
+$('#impCsvBtn').onclick=()=>$('#impCsv').click();
+$('#impCsv').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const r=new FileReader();r.onload=()=>{
+  const lines=r.result.replace(/^﻿/,'').split(/\r?\n/).filter(l=>l.trim()&&!/^sep=/i.test(l));
+  let idx={d:0,k:2,ket:3,amt:4,acc:5,ref:6},rows=[],bad=[];
+  lines.forEach((l,i)=>{const p=l.split(/[;\t]/).map(s=>s.trim().replace(/^"|"$/g,''));
+    if(i===0&&/tanggal/i.test(p[0])){const h=p.map(x=>x.toLowerCase()),fi=w=>h.findIndex(x=>x.startsWith(w));idx={d:fi('tanggal'),k:fi('kategori'),ket:fi('keterangan'),amt:fi('jumlah'),acc:fi('akun'),ref:fi('no bukti')>=0?fi('no bukti'):fi('bukti')};return}
+    const [d,k,ket,amt,acc,ref]=['d','k','ket','amt','acc','ref'].map(x=>idx[x]>=0?(p[idx[x]]||''):'');
+    const c=db.cats.find(c=>c.name.toLowerCase()===k.toLowerCase());const a=Math.abs(+String(amt).replace(/[^\d-]/g,''));
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||!c||!a||c.grp==='ARCOL'){bad.push(i+1);return}
+    rows.push({id:uid(),date:d,cat_id:c.id,descr:ket,amount:a,acc:acc||'Bank',ref,rcv_id:null})});
+  if(!rows.length)return alert('Tidak ada baris valid. Cek format tanggal (YYYY-MM-DD) dan nama kategori.');
+  if(!confirm(`${rows.length} transaksi siap diimpor${bad.length?`, ${bad.length} baris dilewati (baris ${bad.slice(0,15).join(', ')}${bad.length>15?'…':''}; pelunasan piutang tidak bisa diimpor lewat CSV)`:''}. Lanjut?`))return;
+  run(()=>Store.bulk('trx',rows),rows.length+' transaksi diimpor')};r.readAsText(f)};
+$('#wipe').onclick=()=>{if(prompt(`Ketik HAPUS untuk menghapus SEMUA transaksi, invoice, kategori dan pengaturan${REMOTE?' untuk semua pengguna':''}.`)!=='HAPUS')return;run(()=>Store.wipeAll(),'Semua data dihapus')};
+$('#demo').onclick=()=>{if((db.trx.length||db.rcv.length)&&!confirm('Data contoh akan DITAMBAHKAN ke data yang sudah ada. Lanjut?'))return;
+  const y=new Date().getFullYear(),C=n=>db.cats.find(c=>c.name===n)?.id,D=(m,d)=>`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`,T=[],RV=[];
+  const tx=(m,d,n,amt,descr,extra={})=>{const id=C(n);if(id)T.push({id:uid(),date:D(m,d),cat_id:id,descr,amount:amt,acc:'Bank',ref:'CONTOH',rcv_id:null,...extra})};
+  tx(1,5,'Setoran Modal',100000000,'Setoran modal tambahan');tx(1,20,'Pembelian Aset Tetap',35000000,'Laptop & proyektor');
+  const curM=new Date().getMonth()+1;
+  for(let m=1;m<=12;m++){
+    const amt=150000000+((m*37)%5)*25000000,id=uid(),inv=`INV/API/${y}/${String(m).padStart(3,'0')}`;
+    RV.push({id,inv_no:inv,customer:['BNI Divisi HC','BPD Jateng','Bank Mandiri Taspen','BNI Wilayah 10'][m%4],inv_date:D(m,10),due_date:m<12?D(m+1,10):D(12,28),descr:`In-house SK SP batch ${m}`,amount:amt,cat_id:C('Pendapatan Pelatihan In-House')});
+    if(m<curM-1&&m!==curM-3)tx(m+1,8,'Pelunasan Piutang',m===3?amt/2:amt,`Pelunasan ${inv}`,{rcv_id:id,ref:inv});
+    if(m%2===0)tx(m,18,'Pendapatan Pelatihan Publik',60000000,`Kelas publik SK SP angkatan ${m/2}`);
+    tx(m,11,'Biaya Pengajar/Fasilitator Offline',45000000,'Honor fasilitator (incl. PPh 21)');tx(m,12,'Konsumsi & Modul Peserta',12000000,'Konsumsi & modul');
+    tx(m,25,'Beban Gaji Pegawai',77000000,'Gaji '+MONTHS[m-1]);tx(m,3,'Beban Telepon & Internet',333000,'Internet kantor');tx(m,3,'Beban Listrik',350000,'Listrik');
+    tx(m,6,'Beban ATK',500000,'ATK',{acc:'Kas'});tx(m,28,'Penyusutan Peralatan/Mesin Kantor',729000,'Penyusutan laptop/proyektor (4 thn)');tx(m,28,'Biaya Administrasi Bank',25000,'Adm bank');
+  }
+  tx(3,15,'Biaya Promosi & Pemasaran',15000000,'Brosur & iklan digital');tx(2,8,'Beban Perizinan & Sertifikasi',10000000,'Sertifikat standar LPK');
+  if(!db.settings.openCash){Object.assign(db.settings,{openCash:150000000,openCapital:150000000,openDate:`${y}-01-01`})}
+  run(async()=>{await Store.saveSettings();await Store.bulk('rcv',RV);await Store.bulk('trx',T)},'Data contoh ditambahkan')};
+
+/* ================= Mulai ================= */
+async function start(){
+  $('#login').classList.add('hidden');$('#app').classList.remove('hidden');$('#who').textContent=REMOTE?who():'mode uji coba lokal';
+  busy(true);try{await Store.load()}catch(e){console.error(e);alert('Gagal memuat data: '+(e.message||e)+(/row-level|permission/i.test(String(e.message))||e.code==='42501'?'\nEmail Anda belum terdaftar sebagai pengguna aplikasi. Hubungi admin.':''))}finally{busy(false)}
+  resetForm();resetRcv();renderAll();
+}
+$('#reloadBtn').onclick=async()=>{busy(true);try{await Store.load();renderAll();toast('Data terbaru dimuat')}catch(e){alert('Gagal memuat: '+e.message)}finally{busy(false)}};
+if(!REMOTE){
+  $('#modeBar').textContent='Mode uji coba lokal: data hanya tersimpan di browser ini. Isi config.js untuk mode online multi-user.';$('#modeBar').classList.remove('hidden');
+  $('#logoutBtn').classList.add('hidden');$('#reloadBtn').classList.add('hidden');start();
+}else if(!window.supabase){
+  document.body.innerHTML='<div class="card" style="margin:40px auto;max-width:520px">Gagal memuat pustaka database. Periksa koneksi internet, lalu muat ulang halaman.</div>';
+}else{
+  sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey);
+  const showLogin=()=>{$('#app').classList.add('hidden');$('#login').classList.remove('hidden')};
+  $('#loginForm').onsubmit=async e=>{e.preventDefault();$('#lErr').textContent='';$('#lBtn').disabled=true;
+    const {data,error}=await sb.auth.signInWithPassword({email:$('#lEmail').value.trim(),password:$('#lPass').value});$('#lBtn').disabled=false;
+    if(error){$('#lErr').textContent=/invalid/i.test(error.message)?'Email atau kata sandi salah.':error.message;return}user=data.user;start()};
+  $('#logoutBtn').onclick=async()=>{await sb.auth.signOut();user=null;db={settings:{...DEF_SET},cats:[],trx:[],rcv:[]};showLogin()};
+  sb.auth.getSession().then(({data})=>{if(data.session){user=data.session.user;start()}else showLogin()});
+  let last=Date.now();window.addEventListener('focus',()=>{if(user&&Date.now()-last>60000){last=Date.now();Store.load().then(renderAll).catch(()=>{})}});
+}
+</script>
+</body>
+</html>
